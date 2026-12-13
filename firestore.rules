@@ -1,0 +1,561 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model — STUDYMATE AI
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (matches Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable, must equal {uid})
+    //   - name: string (required, 1..100 chars)
+    //   - email: string (required, immutable, valid email, <= 254 chars)
+    //   - role: string (required, 'student' | 'admin'; owner create must be 'student', immutable for non-admin)
+    //   - targetCourse: string (required, 0..150 chars)
+    //   - bio: string (required, 0..1000 chars)
+    //   - dailyGoalHours: number (required, 0..24)
+    //   - totalStudyHours: number (required, 0..100000)
+    //   - streakDays: number (required, 0..10000)
+    //   - status: string (required, 'active' | 'suspended'; owner create must be 'active', immutable for non-admin)
+    //   - notificationsEnabled: bool (required)
+    //   - weeklyDigestEnabled: bool (required)
+    //   - createdAt: string (required, immutable, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: doubtThreads
+    // Document ID: {threadId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {threadId}, 1..128 chars)
+    //   - userId: string (required, immutable, must equal request.auth.uid on create)
+    //   - title: string (required, 1..200 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - depth: string (required, 'simple' | 'step-by-step' | 'deep')
+    //   - interactionId: string | null (optional, <= 256 chars)
+    //   - messages: list (required, 1..100 items)
+    //   - updatedAt: string (required, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: smartNotes
+    // Document ID: {noteId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {noteId}, 1..128 chars)
+    //   - userId: string (required, immutable, must equal request.auth.uid on create)
+    //   - title: string (required, 1..200 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - fileName: string | null (optional, <= 255 chars)
+    //   - pageCount: number | null (optional, 0..5000)
+    //   - rawExcerpt: string (required, 0..2000 chars)
+    //   - summary: string (required, 1..20000 chars)
+    //   - importantPoints: list (required, <= 50 items)
+    //   - keyDefinitions: list (required, <= 50 items)
+    //   - studyTips: list (required, <= 50 items)
+    //   - mode: string | null (optional, 'gemini' | 'preview')
+    //   - createdAt: string (required, immutable, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: quizAttempts
+    // Document ID: {attemptId} (immutable once created)
+    // Fields:
+    //   - id: string (required, must equal {attemptId}, 1..128 chars)
+    //   - userId: string (required, must equal request.auth.uid on create)
+    //   - title: string (required, 1..200 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - difficulty: string (required, 'Easy' | 'Medium' | 'Hard')
+    //   - totalQuestions: number (required, 1..100)
+    //   - correctAnswers: number (required, 0..totalQuestions)
+    //   - scorePercent: number (required, 0..100)
+    //   - durationSeconds: number (required, 0..86400)
+    //   - questions: list (required, <= 100 items)
+    //   - selectedAnswers: map (required, <= 100 entries)
+    //   - createdAt: string (required, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: studySubjects
+    // Document ID: {subjectId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {subjectId}, 1..128 chars)
+    //   - userId: string (required, immutable, must equal request.auth.uid on create)
+    //   - name: string (required, 1..120 chars)
+    //   - color: string (required, 3..32 chars)
+    //   - targetHours: number (required, 0..10000)
+    //   - completedHours: number (required, 0..10000)
+    //   - chapters: list (required, <= 100 items)
+    //
+    // Collection: studyTasks
+    // Document ID: {taskId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {taskId}, 1..128 chars)
+    //   - userId: string (required, immutable, must equal request.auth.uid on create)
+    //   - title: string (required, 1..200 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - date: string (required, 8..32 chars, e.g., YYYY-MM-DD)
+    //   - timeSlot: string (required, 1..32 chars)
+    //   - durationHours: number (required, > 0 and <= 24)
+    //   - deadline: string (required, 0..32 chars)
+    //   - priority: string (required, 'Low' | 'Medium' | 'High')
+    //   - completed: bool (required)
+    //   - createdAt: string (required, immutable, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: activities
+    // Document ID: {activityId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {activityId}, 1..128 chars)
+    //   - userId: string (required, immutable, must equal request.auth.uid on create)
+    //   - type: string (required, 'doubt' | 'note' | 'quiz' | 'planner' | 'question')
+    //   - title: string (required, 1..200 chars)
+    //   - detail: string (required, 0..500 chars)
+    //   - timestamp: string (required, immutable, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: savedQuestions
+    // Document ID: {uid} (must equal request.auth.uid)
+    // Fields:
+    //   - ids: list (required, <= 500 items)
+    //
+    // Collection: questionBank
+    // Document ID: {questionId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {questionId}, 1..128 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - unit: string (required, 1..150 chars)
+    //   - marks: number (required, 2 | 5 | 10)
+    //   - question: string (required, 1..5000 chars)
+    //   - modelAnswer: string (required, 1..20000 chars)
+    //   - difficulty: string (required, 'Easy' | 'Medium' | 'Hard')
+    //   - createdBy: string (required, immutable, valid email matching creator's token email, <= 254 chars)
+    //   - createdAt: string (required, immutable, ISO 8601 date string, <= 64 chars)
+    //
+    // Collection: studyResources
+    // Document ID: {resourceId}
+    // Fields:
+    //   - id: string (required, immutable, must equal {resourceId}, 1..128 chars)
+    //   - title: string (required, 1..200 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - type: string (required, 'PDF Guide' | 'Formula Sheet' | 'Revision Pack')
+    //   - description: string (required, 1..1000 chars)
+    //   - content: string (required, 1..50000 chars)
+    //   - published: bool (required)
+    //   - uploadedBy: string (required, 1..100 chars)
+    //   - createdAt: string (required, immutable, ISO 8601 date string, <= 64 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Verify caller holds an active admin role in users/{request.auth.uid}
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status != 'suspended';
+    }
+
+    // Prevent suspended users from performing mutations or reading restricted data
+    function isNotSuspended() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status != 'suspended';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUserProfile(data, uid) {
+      return hasRequiredFields([
+          'uid', 'name', 'email', 'role', 'targetCourse', 'bio',
+          'dailyGoalHours', 'totalStudyHours', 'streakDays', 'status',
+          'notificationsEnabled', 'weeklyDigestEnabled', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'uid', 'name', 'email', 'role', 'targetCourse', 'bio',
+          'dailyGoalHours', 'totalStudyHours', 'streakDays', 'status',
+          'notificationsEnabled', 'weeklyDigestEnabled', 'createdAt'
+        ]) &&
+        data.uid == uid &&
+        validString(data.uid, 1, 128) &&
+        validString(data.name, 1, 100) &&
+        isValidEmail(data.email) &&
+        data.role in ['student', 'admin'] &&
+        validString(data.targetCourse, 0, 150) &&
+        validString(data.bio, 0, 1000) &&
+        data.dailyGoalHours is number && data.dailyGoalHours >= 0 && data.dailyGoalHours <= 24 &&
+        data.totalStudyHours is number && data.totalStudyHours >= 0 && data.totalStudyHours <= 100000 &&
+        data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 10000 &&
+        data.status in ['active', 'suspended'] &&
+        data.notificationsEnabled is bool &&
+        data.weeklyDigestEnabled is bool &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidDoubtThread(data, threadId) {
+      return hasRequiredFields([
+          'id', 'userId', 'title', 'subject', 'depth', 'messages', 'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'title', 'subject', 'depth', 'interactionId', 'messages', 'updatedAt'
+        ]) &&
+        data.id == threadId &&
+        validString(data.id, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.title, 1, 200) &&
+        validString(data.subject, 1, 100) &&
+        data.depth in ['simple', 'step-by-step', 'deep'] &&
+        (!('interactionId' in data) || data.interactionId == null || validString(data.interactionId, 0, 256)) &&
+        data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 100 &&
+        data.messages[0] is map &&
+        isValidDateString(data.updatedAt);
+    }
+
+    function isValidSmartNote(data, noteId) {
+      return hasRequiredFields([
+          'id', 'userId', 'title', 'subject', 'rawExcerpt', 'summary',
+          'importantPoints', 'keyDefinitions', 'studyTips', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'title', 'subject', 'fileName', 'pageCount',
+          'rawExcerpt', 'summary', 'importantPoints', 'keyDefinitions',
+          'studyTips', 'mode', 'createdAt'
+        ]) &&
+        data.id == noteId &&
+        validString(data.id, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.title, 1, 200) &&
+        validString(data.subject, 1, 100) &&
+        (!('fileName' in data) || data.fileName == null || validString(data.fileName, 0, 255)) &&
+        (!('pageCount' in data) || data.pageCount == null || (data.pageCount is number && data.pageCount >= 0 && data.pageCount <= 5000)) &&
+        validString(data.rawExcerpt, 0, 2000) &&
+        validString(data.summary, 1, 20000) &&
+        isValidList(data.importantPoints, 50) &&
+        isValidList(data.keyDefinitions, 50) &&
+        isValidList(data.studyTips, 50) &&
+        (!('mode' in data) || data.mode == null || data.mode in ['gemini', 'preview']) &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidQuizAttempt(data, attemptId) {
+      return hasRequiredFields([
+          'id', 'userId', 'title', 'subject', 'difficulty', 'totalQuestions',
+          'correctAnswers', 'scorePercent', 'durationSeconds', 'questions',
+          'selectedAnswers', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'title', 'subject', 'difficulty', 'totalQuestions',
+          'correctAnswers', 'scorePercent', 'durationSeconds', 'questions',
+          'selectedAnswers', 'createdAt'
+        ]) &&
+        data.id == attemptId &&
+        validString(data.id, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.title, 1, 200) &&
+        validString(data.subject, 1, 100) &&
+        data.difficulty in ['Easy', 'Medium', 'Hard'] &&
+        data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+        data.correctAnswers is number && data.correctAnswers >= 0 && data.correctAnswers <= data.totalQuestions &&
+        data.scorePercent is number && data.scorePercent >= 0 && data.scorePercent <= 100 &&
+        data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        isValidList(data.questions, 100) &&
+        data.selectedAnswers is map && data.selectedAnswers.size() <= 100 &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidStudySubject(data, subjectId) {
+      return hasRequiredFields([
+          'id', 'userId', 'name', 'color', 'targetHours', 'completedHours', 'chapters'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'name', 'color', 'targetHours', 'completedHours', 'chapters'
+        ]) &&
+        data.id == subjectId &&
+        validString(data.id, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.name, 1, 120) &&
+        validString(data.color, 3, 32) &&
+        data.targetHours is number && data.targetHours >= 0 && data.targetHours <= 10000 &&
+        data.completedHours is number && data.completedHours >= 0 && data.completedHours <= 10000 &&
+        isValidList(data.chapters, 100);
+    }
+
+    function isValidStudyTask(data, taskId) {
+      return hasRequiredFields([
+          'id', 'userId', 'title', 'subject', 'date', 'timeSlot',
+          'durationHours', 'deadline', 'priority', 'completed', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'userId', 'title', 'subject', 'date', 'timeSlot',
+          'durationHours', 'deadline', 'priority', 'completed', 'createdAt'
+        ]) &&
+        data.id == taskId &&
+        validString(data.id, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        validString(data.title, 1, 200) &&
+        validString(data.subject, 1, 100) &&
+        validString(data.date, 8, 32) &&
+        validString(data.timeSlot, 1, 32) &&
+        data.durationHours is number && data.durationHours > 0 && data.durationHours <= 24 &&
+        validString(data.deadline, 0, 32) &&
+        data.priority in ['Low', 'Medium', 'High'] &&
+        data.completed is bool &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidActivityItem(data, activityId) {
+      return hasRequiredFields(['id', 'userId', 'type', 'title', 'detail', 'timestamp']) &&
+        hasOnlyAllowedFields(['id', 'userId', 'type', 'title', 'detail', 'timestamp']) &&
+        data.id == activityId &&
+        validString(data.id, 1, 128) &&
+        validString(data.userId, 1, 128) &&
+        data.type in ['doubt', 'note', 'quiz', 'planner', 'question'] &&
+        validString(data.title, 1, 200) &&
+        validString(data.detail, 0, 500) &&
+        isValidDateString(data.timestamp);
+    }
+
+    function isValidSavedQuestions(data) {
+      return hasRequiredFields(['ids']) &&
+        hasOnlyAllowedFields(['ids']) &&
+        isValidList(data.ids, 500);
+    }
+
+    function isValidQuestionBankItem(data, questionId) {
+      return hasRequiredFields([
+          'id', 'subject', 'unit', 'marks', 'question', 'modelAnswer',
+          'difficulty', 'createdBy', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'subject', 'unit', 'marks', 'question', 'modelAnswer',
+          'difficulty', 'createdBy', 'createdAt'
+        ]) &&
+        data.id == questionId &&
+        validString(data.id, 1, 128) &&
+        validString(data.subject, 1, 100) &&
+        validString(data.unit, 1, 150) &&
+        data.marks in [2, 5, 10] &&
+        validString(data.question, 1, 5000) &&
+        validString(data.modelAnswer, 1, 20000) &&
+        data.difficulty in ['Easy', 'Medium', 'Hard'] &&
+        isValidEmail(data.createdBy) &&
+        isValidDateString(data.createdAt);
+    }
+
+    function isValidStudyResource(data, resourceId) {
+      return hasRequiredFields([
+          'id', 'title', 'subject', 'type', 'description',
+          'content', 'published', 'uploadedBy', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'title', 'subject', 'type', 'description',
+          'content', 'published', 'uploadedBy', 'createdAt'
+        ]) &&
+        data.id == resourceId &&
+        validString(data.id, 1, 128) &&
+        validString(data.title, 1, 200) &&
+        validString(data.subject, 1, 100) &&
+        data.type in ['PDF Guide', 'Formula Sheet', 'Revision Pack'] &&
+        validString(data.description, 1, 1000) &&
+        validString(data.content, 1, 50000) &&
+        data.published is bool &&
+        validString(data.uploadedBy, 1, 100) &&
+        isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles: owner can read/create/update (no role escalation or suspension bypass);
+    //    admins can read, update, and delete any user document.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUserProfile(request.resource.data, uid) &&
+        request.resource.data.role == 'student' &&
+        request.resource.data.status == 'active';
+      allow update: if isValidUserProfile(request.resource.data, uid) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'email']) &&
+        (
+          (
+            isOwner(uid) &&
+            resource.data.status != 'suspended' &&
+            request.resource.data.role == resource.data.role &&
+            request.resource.data.status == resource.data.status
+          ) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 2. AI Doubt Solver threads: strictly owner-scoped
+    match /doubtThreads/{threadId} {
+      allow read: if isAuthenticated() && isNotSuspended() && isDocOwner();
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidDoubtThread(request.resource.data, threadId);
+      allow update: if isAuthenticated() && isNotSuspended() && isDocOwner() &&
+        areImmutableFieldsUnchanged(['id', 'userId']) &&
+        isValidDoubtThread(request.resource.data, threadId);
+      allow delete: if isAuthenticated() && isNotSuspended() && isDocOwner();
+    }
+
+    // 3. Smart Notes: strictly owner-scoped
+    match /smartNotes/{noteId} {
+      allow read: if isAuthenticated() && isNotSuspended() && isDocOwner();
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidSmartNote(request.resource.data, noteId);
+      allow update: if isAuthenticated() && isNotSuspended() && isDocOwner() &&
+        areImmutableFieldsUnchanged(['id', 'userId', 'createdAt']) &&
+        isValidSmartNote(request.resource.data, noteId);
+      allow delete: if isAuthenticated() && isNotSuspended() && isDocOwner();
+    }
+
+    // 4. Quiz Attempts: owner can read/create; admins can read all for platform stats
+    match /quizAttempts/{attemptId} {
+      allow read: if isAuthenticated() && isNotSuspended() && (isDocOwner() || isAdmin());
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidQuizAttempt(request.resource.data, attemptId);
+      allow update, delete: if false;
+    }
+
+    // 5. Study Subjects: strictly owner-scoped
+    match /studySubjects/{subjectId} {
+      allow read: if isAuthenticated() && isNotSuspended() && isDocOwner();
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidStudySubject(request.resource.data, subjectId);
+      allow update: if isAuthenticated() && isNotSuspended() && isDocOwner() &&
+        areImmutableFieldsUnchanged(['id', 'userId']) &&
+        isValidStudySubject(request.resource.data, subjectId);
+      allow delete: if isAuthenticated() && isNotSuspended() && isDocOwner();
+    }
+
+    // 6. Study Tasks: strictly owner-scoped
+    match /studyTasks/{taskId} {
+      allow read: if isAuthenticated() && isNotSuspended() && isDocOwner();
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidStudyTask(request.resource.data, taskId);
+      allow update: if isAuthenticated() && isNotSuspended() && isDocOwner() &&
+        areImmutableFieldsUnchanged(['id', 'userId', 'createdAt']) &&
+        isValidStudyTask(request.resource.data, taskId);
+      allow delete: if isAuthenticated() && isNotSuspended() && isDocOwner();
+    }
+
+    // 7. User Activities: strictly owner-scoped
+    match /activities/{activityId} {
+      allow read: if isAuthenticated() && isNotSuspended() && isDocOwner();
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidActivityItem(request.resource.data, activityId);
+      allow update: if isAuthenticated() && isNotSuspended() && isDocOwner() &&
+        areImmutableFieldsUnchanged(['id', 'userId', 'timestamp']) &&
+        isValidActivityItem(request.resource.data, activityId);
+      allow delete: if isAuthenticated() && isNotSuspended() && isDocOwner();
+    }
+
+    // 8. Saved Questions bookmarks: document ID must match authenticated UID
+    match /savedQuestions/{uid} {
+      allow read: if isOwner(uid) && isNotSuspended();
+      allow create: if isOwner(uid) && isNotSuspended() &&
+        isValidSavedQuestions(request.resource.data);
+      allow update: if isOwner(uid) && isNotSuspended() &&
+        isValidSavedQuestions(request.resource.data);
+      allow delete: if isOwner(uid) && isNotSuspended();
+    }
+
+    // 9. Question Bank: any authenticated active user can read/create (with identity integrity);
+    //    only admins or the original creator (matched by token email) can update/delete.
+    match /questionBank/{questionId} {
+      allow read: if isAuthenticated() && isNotSuspended();
+      allow create: if isAuthenticated() && isNotSuspended() &&
+        request.auth.token.email is string &&
+        request.resource.data.createdBy == request.auth.token.email &&
+        isValidQuestionBankItem(request.resource.data, questionId);
+      allow update: if isAuthenticated() && isNotSuspended() &&
+        (
+          isAdmin() ||
+          (request.auth.token.email is string && resource.data.createdBy == request.auth.token.email)
+        ) &&
+        areImmutableFieldsUnchanged(['id', 'createdBy', 'createdAt']) &&
+        isValidQuestionBankItem(request.resource.data, questionId);
+      allow delete: if isAuthenticated() && isNotSuspended() &&
+        (
+          isAdmin() ||
+          (request.auth.token.email is string && resource.data.createdBy == request.auth.token.email)
+        );
+    }
+
+    // 10. Study Resources: authenticated users can read published resources;
+    //     admins have full read/create/update/delete access.
+    match /studyResources/{resourceId} {
+      allow read: if isAuthenticated() && isNotSuspended() &&
+        (resource.data.published == true || isAdmin());
+      allow create: if isAdmin() &&
+        isValidStudyResource(request.resource.data, resourceId);
+      allow update: if isAdmin() &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+        isValidStudyResource(request.resource.data, resourceId);
+      allow delete: if isAdmin();
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
